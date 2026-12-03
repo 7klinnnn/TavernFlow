@@ -17,9 +17,18 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps "$BENCH_BROWSER"
-        env:
-          BENCH_BROWSER: ${{ matrix.browser }}
+      - name: Select the runner Chromium binary
+        if: matrix.browser == 'chromium'
+        run: |
+          browser_path=$(command -v google-chrome || command -v chromium || true)
+          if [[ -n "$browser_path" ]]; then
+            echo "CHROMIUM_PATH=$browser_path" >> "$GITHUB_ENV"
+          else
+            npx playwright install --only-shell --with-deps chromium
+          fi
+      - name: Install WebKit
+        if: matrix.browser == 'webkit'
+        run: npx playwright install --with-deps webkit
       - run: npm run benchmark
         env:
           BENCH_REPS: '1'
