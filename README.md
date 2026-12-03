@@ -10,15 +10,19 @@
 
 ## 复跑
 
-使用 Node.js 24。测试启动本地静态服务器，下载固定提交的公开 TT 源码，用合成内容运行 Chromium。测试页面的网络请求限制在本地服务器。
+使用 Node.js 24。测试启动本地静态服务器，下载固定提交的公开 TT 源码，用合成内容运行 Chromium 或 Linux WebKit。测试页面的网络请求限制在本地服务器。
 
 ```sh
 npm ci
 npx playwright install chromium
 npm run benchmark
+
+# 可选，在 Linux WebKit 复跑
+npx playwright install webkit
+BENCH_BROWSER=webkit BENCH_OUTPUT=results.local.json npm run benchmark
 ```
 
-默认每组运行三次，结果写入 `results.local.json`。可指定 `BENCH_REPS`、`CPU_RATE`、`CHROMIUM_PATH` 和 `BENCH_OUTPUT`。离线复跑时可用 `TT_SOURCE` 指向已下载的精确提交源码。GitHub Actions 对每种场景各运行一次，时序数据随运行保留，断言针对行为和资源数量。
+默认每组运行三次，结果写入 `results.local.json`。可指定 `BENCH_REPS`、`CPU_RATE`、`CHROMIUM_PATH` 和 `BENCH_OUTPUT`。离线复跑时可用 `TT_SOURCE` 指向已下载的精确提交源码。GitHub Actions 在 Chromium 和 Linux WebKit 上对每种场景各运行一次，时序数据随运行保留，断言针对行为和资源数量。
 
 ## 许可证
 
