@@ -1,4 +1,6 @@
-# Chromium 对照结果
+# 浏览器对照结果
+
+## Chromium
 
 Chromium 158.0.8127.0（Linux），移动视口，4× CPU 节流。每组 3 次交错运行，表中为中位数。使用 TT 构建 `223be954afa7` 的原版 RuntimeAdmission 和 ResourceLease。两边使用同一套合成楼层及 iframe 内容。A 是模块的 `eager` 模式，B 是模块的 `managed` 模式（上限 8）。这两组是宿主模块的实验配置，并不等同于 TT 整机关闭或开启虚拟化，也没有加载真实酒馆助手、美化或其他扩展。
 
@@ -11,6 +13,21 @@ Chromium 158.0.8127.0（Linux），移动视口，4× CPU 节流。每组 3 次�
 
 每格为 A → B。实验保留全部模拟历史 DOM；主要收益来自减少活跃 iframe。B 把部分初始化分摊到更多帧，四档的终稿面板均延后完整可用，累计布局时间也都增加。两侧在滚动后都可输入，但 B 在把需求切回历史楼层时重建 iframe，历史面板的交互计数由 1 回到 0。每次最终清理后浏览器 DOM 计数返回 1 个 document，各轮退出时活跃 iframe 归零。单轮强制 GC 后的 JS 堆余量约 71–87 KiB，不能据此判断持续数小时后的原生内存趋势。
 
+## Linux WebKit
+
+同一对照在 Playwright WebKit 26.5（Linux）上使用移动视口和默认 CPU。每组 3 次。下面分别列出 A → B 的中位数，浏览器时间不与节流后的 Chromium 横向比较。
+
+| 历史楼层 | iframe 峰值 | 帧间隔 p95 (ms) | 终稿面板全就绪 (ms) |
+| ---: | ---: | ---: | ---: |
+| 10 | 18 → 8 | 94 → 22 | 116 → 167 |
+| 30 | 18 → 8 | 116 → 22 | 162 → 166 |
+| 80 | 18 → 8 | 109 → 25 | 131 → 180 |
+| 200 | 18 → 8 | 107 → 24 | 133 → 161 |
+
+WebKit 也复现了历史面板计数归零和清理后活跃 iframe 归零。WebKit 测试没有 CDP 布局、堆内存和浏览器 DOM 计数数据；长任务数据只在浏览器提供 Long Tasks API 时记录。
+
+[原始 WebKit 模拟数据](results.webkit.json)
+
 ## 另一个源码复现
 
 使用同一段模拟前端源码、同一已完成初始化的 iframe、同一个计数按钮。对照组只插入旁边的正文；实验组对正文和原样的前端代码调用目标构建的原版 `replaceMesTextHtmlPreservingEmbeddedRuntimes`。
@@ -22,7 +39,7 @@ Chromium 158.0.8127.0（Linux），移动视口，4× CPU 节流。每组 3 次�
 | load 事件数 | 1 | 2 |
 | 已点击的交互计数 | 1 | 0 |
 
-这个实验复现了相同代码块下 iframe 元素经 wrapper 移动后仍触发文档重载的情况。实验直接调用事务函数，没有加载 TT 的静态兼容 manager、Vue Teleport、正则或原生 WebView，不能据此估计完整客户端的出现频率。
+Chromium 158 和 Linux WebKit 26.5 得到了相同的结果。这个实验复现了相同代码块下 iframe 元素经 wrapper 移动后仍触发文档重载的情况。实验直接调用事务函数，没有加载 TT 的静态兼容 manager、Vue Teleport、正则或原生 WebView，不能据此估计完整客户端的出现频率。
 
 ## 口径
 
@@ -32,4 +49,4 @@ Chromium 158.0.8127.0（Linux），移动视口，4× CPU 节流。每组 3 次�
 - JS 堆增量是 Chromium CDP 的 `usedSize` 相对空页的变化，排除 GPU、原生 WebContent 等内存。DOM 计数、挂载数、布局次数、脚本耗时、调度注册时间和清理数据见原始结果。
 - 没有可测的 TavernFlow 扩展启停开销，也没有 iOS WKWebView 真机结果。本仓库没有扩展安装包。测试进程不会调用任何模型 API。
 
-[原始模拟数据](results.chromium.json)
+[原始 Chromium 模拟数据](results.chromium.json)
