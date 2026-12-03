@@ -3,7 +3,12 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
-import { chromium, devices } from 'playwright';
+import { chromium, devices, webkit } from 'playwright';
+
+const browserName = process.env.BENCH_BROWSER || 'chromium';
+const browserType = { chromium, webkit }[browserName];
+assert.ok(browserType, 'BENCH_BROWSER must be chromium or webkit');
+const cpuThrottle = browserType === chromium ? Number(process.env.CPU_RATE || '4') : null;
 
 const revision = '223be954afa7b60c8637a44a43319524a185ea11';
 const source = resolve(process.env.TT_SOURCE || `.upstream/${revision}`);
@@ -41,21 +46,23 @@ let browser;
 const results = [];
 const transactions = {};
 try {
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    browser = await browserType.launch({ executablePath: browserType === chromium ? process.env.CHROMIUM_PATH : undefined });
     const context = await browser.newContext(devices['iPhone 15']);
     await context.route('**/*', route => route.request().url().startsWith(url.replace('/tests/fixture.html', '/'))
         ? route.continue() : route.abort());
     const page = await context.newPage();
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Performance.enable');
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU_RATE || '4') });
+    const cdp = browserType === chromium ? await context.newCDPSession(page) : null;
+    if (cdp) {
+        await cdp.send('Performance.enable');
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
+    }
 
-    const getMetrics = async () => Object.fromEntries(
+    const getMetrics = async () => cdp && Object.fromEntries(
         (await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]),
     );
-    const heapAndDom = async () => ({
+    const heapAndDom = async () => cdp && ({
         ...(await cdp.send('Runtime.getHeapUsage')),
         ...(await cdp.send('Memory.getDOMCounters')),
     });
@@ -66,7 +73,7 @@ try {
             for (const mode of modes) {
                 await page.goto(url);
                 await page.waitForFunction(() => typeof window.runAdmission === 'function');
-                await cdp.send('HeapProfiler.collectGarbage');
+                await cdp?.send('HeapProfiler.collectGarbage');
                 const baseline = await heapAndDom();
                 const before = await getMetrics();
                 const data = await page.evaluate(([n, m]) => window.runAdmission(n, m), [history, mode]);
@@ -77,10 +84,9 @@ try {
                 assert.equal(data.peak, mode === 'eager' ? 18 : 8);
                 assert.equal(data.cleanupFailures, 0);
                 assert.equal(await page.evaluate(() => window.cleanupFixture()), 0);
-                await cdp.send('HeapProfiler.collectGarbage');
+                await cdp?.send('HeapProfiler.collectGarbage');
                 const cleaned = await heapAndDom();
-                const row = {
-                    history, repeat, mode, ...data,
+                const chromiumMetrics = cdp ? {
                     elapsedLayoutMs: (after.LayoutDuration - before.LayoutDuration) * 1000,
                     elapsedStyleMs: (after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000,
                     layoutCount: after.LayoutCount - before.LayoutCount,
@@ -91,7 +97,8 @@ try {
                     documentsAfterCleanup: cleaned.documents,
                     browserDomNodesActive: attached.nodes,
                     jsEventListenersAfterCleanup: cleaned.jsEventListeners,
-                };
+                } : {};
+                const row = { history, repeat, mode, ...data, ...chromiumMetrics };
                 results.push(row);
                 console.log(history, mode, repeat + 1, Math.round(row.finalReadyMs), row.peak, row.historyStateAfterReturn);
             }
@@ -106,7 +113,7 @@ try {
     assert.deepEqual(transactions.control, { iframeNodeSame: true, documentSame: true, counterAfter: '1', loads: 1 });
     assert.deepEqual(pageErrors, []);
     const output = {
-        browser: browser.version(), revision, repetitions, cpuThrottle: Number(process.env.CPU_RATE || '4'), transactions, results,
+        browserName, browser: browser.version(), revision, repetitions, cpuThrottle, transactions, results,
     };
     await writeFile(process.env.BENCH_OUTPUT || 'results.local.json', JSON.stringify(output, null, 2) + '\n');
     console.log(JSON.stringify(transactions));

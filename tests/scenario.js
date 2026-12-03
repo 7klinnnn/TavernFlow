@@ -55,8 +55,10 @@ function addMessage(text) {
 
 function createStats() {
     const tasks = [];
-    const observer = new PerformanceObserver(list => tasks.push(...list.getEntries()));
-    observer.observe({ type: 'longtask' });
+    const observer = PerformanceObserver.supportedEntryTypes.includes('longtask')
+        ? new PerformanceObserver(list => tasks.push(...list.getEntries()))
+        : null;
+    observer?.observe({ type: 'longtask' });
     const gaps = [];
     let previous;
     let handle = requestAnimationFrame(tick);
@@ -67,12 +69,14 @@ function createStats() {
     }
     return () => {
         cancelAnimationFrame(handle);
-        tasks.push(...observer.takeRecords());
-        observer.disconnect();
+        if (observer) {
+            tasks.push(...observer.takeRecords());
+            observer.disconnect();
+        }
         const p95 = gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.95)] || 0;
         return {
-            longTasks: tasks.length,
-            longTaskMs: tasks.reduce((sum, task) => sum + task.duration, 0),
+            longTasks: observer ? tasks.length : null,
+            longTaskMs: observer ? tasks.reduce((sum, task) => sum + task.duration, 0) : null,
             frameP95Ms: p95,
             slowFrames: gaps.filter(gap => gap > 25).length,
         };
