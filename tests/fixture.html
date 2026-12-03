@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TavernFlow 本地模拟</title>
+<style>
+body { margin: 0; font: 16px system-ui; }
+#chat { height: 75dvh; overflow: auto; }
+.mes { padding: 12px; border-bottom: 1px solid #ddd; }
+.slot { min-height: 125px; }
+iframe { display: block; width: 100%; height: 125px; border: 0; }
+textarea { width: 90%; }
+</style>
+<section id="chat" aria-label="模拟聊天"></section>
+<textarea aria-label="模拟输入"></textarea>
+<script type="module" src="./scenario.js"></script>
+</html>
