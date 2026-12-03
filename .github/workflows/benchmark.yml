@@ -3,9 +3,13 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  chromium:
+  benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -13,11 +17,14 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps "$BENCH_BROWSER"
+        env:
+          BENCH_BROWSER: ${{ matrix.browser }}
       - run: npm run benchmark
         env:
           BENCH_REPS: '1'
+          BENCH_BROWSER: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v6
         with:
-          name: synthetic-browser-results
+          name: synthetic-browser-results-${{ matrix.browser }}
           path: results.local.json
